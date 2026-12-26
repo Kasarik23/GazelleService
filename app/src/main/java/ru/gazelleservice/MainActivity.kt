@@ -797,3 +797,15 @@ private fun NewRequestDialog(
         }
     )
 }
+
+private fun statusTitle(status: RepairStatus): String {
+    return when (status) {
+        RepairStatus.NEW -> "Новая"
+        RepairStatus.ACCEPTED -> "Принята в работу"
+        RepairStatus.PARTS_ORDERED -> "Заказаны запчасти"
+        RepairStatus.READY_FOR_REPAIR -> "Готова к ремонту"
+        RepairStatus.IN_REPAIR -> "В ремонте"
+        RepairStatus.COMPLETED -> "Завершена"
+        RepairStatus.REJECTED -> "Отклонена"
+    }
+}
