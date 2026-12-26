@@ -59,7 +59,14 @@ class AuthRepository {
         }
 
         val activeValue = document.get("active")
-
+if (activeValue == null) {
+    auth.signOut()
+    throw Exception(
+        "Диагностика: UID=$uid; " +
+        "путь=${document.reference.path}; " +
+        "поля=${document.data?.keys}"
+    )
+}
         val active = when (activeValue) {
             is Boolean -> activeValue
             is String -> activeValue.equals("true", ignoreCase = true)
