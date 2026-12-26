@@ -432,6 +432,10 @@ private fun RequestsScreen(
 
                             Text("Создал: ${request.driverName}")
 
+                            Text(
+                                "Расходы: ${request.partsCost + request.laborCost} ₽"
+                            )
+
                             if (request.mechanicComment.isNotBlank()) {
                                 Text(
                                     "Комментарий: ${request.mechanicComment}"
@@ -457,7 +461,7 @@ private fun RequestsScreen(
             onDismiss = {
                 selectedRequest = null
             },
-            onSave = { newStatus, comment ->
+            onSave = { newStatus, comment, partsCost, laborCost ->
                 val uid = FirebaseAuth.getInstance()
                     .currentUser?.uid
                     ?: throw Exception("Необходимо войти в приложение")
@@ -474,6 +478,8 @@ private fun RequestsScreen(
                     mapOf(
                         "status" to newStatus.name,
                         "mechanicComment" to comment,
+                        "partsCost" to partsCost,
+                        "laborCost" to laborCost,
                         "updatedAt" to now
                     )
                 )
@@ -499,7 +505,7 @@ private fun RequestDetailsDialog(
     request: RepairRequest,
     canEdit: Boolean,
     onDismiss: () -> Unit,
-    onSave: suspend (RepairStatus, String) -> Unit
+    onSave: suspend (RepairStatus, String, Long, Long) -> Unit
 ) {
     var status by remember(request.id) {
         mutableStateOf(request.status)
@@ -507,6 +513,14 @@ private fun RequestDetailsDialog(
 
     var comment by remember(request.id) {
         mutableStateOf(request.mechanicComment)
+    }
+
+    var partsCostText by remember(request.id) {
+        mutableStateOf(request.partsCost.toString())
+    }
+
+    var laborCostText by remember(request.id) {
+        mutableStateOf(request.laborCost.toString())
     }
 
     var expanded by remember {
@@ -522,6 +536,10 @@ private fun RequestDetailsDialog(
     }
 
     val scope = rememberCoroutineScope()
+
+    val partsCost = partsCostText.toLongOrNull() ?: 0L
+    val laborCost = laborCostText.toLongOrNull() ?: 0L
+    val totalCost = partsCost + laborCost
 
     AlertDialog(
         onDismissRequest = {
@@ -584,9 +602,48 @@ private fun RequestDetailsDialog(
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2
                     )
-                } else if (comment.isNotBlank()) {
-                    Text("Комментарий механика: $comment")
+
+                    OutlinedTextField(
+                        value = partsCostText,
+                        onValueChange = {
+                            partsCostText = it.filter { char ->
+                                char.isDigit()
+                            }
+                        },
+                        label = {
+                            Text("Стоимость запчастей, ₽")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+
+                    OutlinedTextField(
+                        value = laborCostText,
+                        onValueChange = {
+                            laborCostText = it.filter { char ->
+                                char.isDigit()
+                            }
+                        },
+                        label = {
+                            Text("Стоимость работы, ₽")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                } else {
+                    if (comment.isNotBlank()) {
+                        Text("Комментарий механика: $comment")
+                    }
+
+                    Text("Запчасти: $partsCost ₽")
+                    Text("Работа: $laborCost ₽")
                 }
+
+                Text(
+                    "ИТОГО: $totalCost ₽",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
 
                 if (error.isNotBlank()) {
                     Text(
@@ -609,7 +666,22 @@ private fun RequestDetailsDialog(
                             error = ""
 
                             try {
-                                onSave(status, comment.trim())
+                                if (
+                                    partsCostText.toLongOrNull() == null ||
+                                    laborCostText.toLongOrNull() == null
+                                ) {
+                                    throw Exception(
+                                        "Проверьте введённые суммы"
+                                    )
+                                }
+
+                                onSave(
+                                    status,
+                                    comment.trim(),
+                                    partsCost,
+                                    laborCost
+                                )
+
                                 onDismiss()
                             } catch (e: Exception) {
                                 error = e.message
