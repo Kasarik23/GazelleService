@@ -1,3 +1,4 @@
+
 package ru.gazelleservice.data
 
 import com.google.firebase.auth.FirebaseAuth
@@ -18,7 +19,11 @@ class AuthRepository {
             "@gazelle-service.firebaseapp.com"
     }
 
-    suspend fun login(username: String, password: String): AppUser {
+    suspend fun signIn(
+        username: String,
+        password: String
+    ): AppUser {
+
         val normalizedUsername = username.trim().lowercase()
 
         require(normalizedUsername.isNotBlank()) {
@@ -41,7 +46,7 @@ class AuthRepository {
         ).await()
 
         val uid = result.user?.uid
-            ?: throw Exception("Не удалось определить пользователя")
+            ?: throw Exception("Пользователь не найден")
 
         val document = db.collection("users")
             .document(uid)
@@ -77,8 +82,8 @@ class AuthRepository {
                 ?: normalizedUsername,
             role = role,
             active = active,
-            vehicleIds = document.get("vehicleIds") as? List<String>
-                ?: emptyList()
+            vehicleIds = document.get("vehicleIds")
+                as? List<String> ?: emptyList()
         )
     }
 
