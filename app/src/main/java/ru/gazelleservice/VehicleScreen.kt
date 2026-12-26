@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import ru.gazelleservice.data.VehicleRepository
 import ru.gazelleservice.model.Vehicle
+import ru.gazelleservice.model.VehicleStatus
 
 @Composable
 fun VehicleScreen(
@@ -67,7 +68,11 @@ fun VehicleScreen(
         }
 
         if (error.isNotBlank()) {
-            Text(error, color = MaterialTheme.colorScheme.error)
+            Text(
+                error,
+                color = MaterialTheme.colorScheme.error
+            )
+
             OutlinedButton(onClick = { loadVehicles() }) {
                 Text("Повторить")
             }
@@ -91,43 +96,27 @@ fun VehicleScreen(
                                 vehicle.plateNumber,
                                 style = MaterialTheme.typography.titleLarge
                             )
+
                             Text(vehicle.model)
-                            Text("VIN: ${vehicle.vin.ifBlank { "Не указан" }}")
-                            Text("Год: ${vehicle.year ?: "Не указан"}")
+
                             Text(
-                                if (vehicle.active) "Статус: Работает"
-                                else "Статус: Не используется"
+                                "VIN: ${vehicle.vin.ifBlank { "Не указан" }}"
                             )
 
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(onClick = {
-                                    editingVehicle = vehicle
-                                    showDialog = true
-                                }) {
-                                    Text("Изменить")
-                                }
+                            Text(
+                                "Год: ${vehicle.year ?: "Не указан"}"
+                            )
 
-                                OutlinedButton(onClick = {
-                                    scope.launch {
-                                        try {
-                                            repository.setActive(
-                                                vehicle.id,
-                                                !vehicle.active
-                                            )
-                                            loadVehicles()
-                                        } catch (e: Exception) {
-                                            error = e.message
-                                                ?: "Не удалось изменить статус"
-                                        }
-                                    }
-                                }) {
-                                    Text(
-                                        if (vehicle.active) "Отключить"
-                                        else "Включить"
-                                    )
-                                }
+                            Text(
+                                "Статус: ${vehicle.status.title}",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+
+                            OutlinedButton(onClick = {
+                                editingVehicle = vehicle
+                                showDialog = true
+                            }) {
+                                Text("Изменить")
                             }
                         }
                     }
@@ -140,7 +129,7 @@ fun VehicleScreen(
         VehicleDialog(
             vehicle = editingVehicle,
             onDismiss = { showDialog = false },
-            onSave = { plate, model, vin, year ->
+            onSave = { plate, model, vin, year, status ->
                 scope.launch {
                     try {
                         val old = editingVehicle
@@ -151,7 +140,8 @@ fun VehicleScreen(
                                     plateNumber = plate,
                                     model = model,
                                     vin = vin,
-                                    year = year
+                                    year = year,
+                                    status = status
                                 )
                             )
                         } else {
@@ -160,7 +150,9 @@ fun VehicleScreen(
                                     plateNumber = plate,
                                     model = model,
                                     vin = vin,
-                                    year = year
+                                    year = year,
+                                    status = status,
+                                    active = status != VehicleStatus.INACTIVE
                                 )
                             )
                         }
@@ -168,7 +160,8 @@ fun VehicleScreen(
                         showDialog = false
                         loadVehicles()
                     } catch (e: Exception) {
-                        error = e.message ?: "Не удалось сохранить автомобиль"
+                        error = e.message
+                            ?: "Не удалось сохранить автомобиль"
                     }
                 }
             }
@@ -180,26 +173,45 @@ fun VehicleScreen(
 private fun VehicleDialog(
     vehicle: Vehicle?,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, Int?) -> Unit
+    onSave: (String, String, String, Int?, VehicleStatus) -> Unit
 ) {
     var plate by remember(vehicle) {
         mutableStateOf(vehicle?.plateNumber ?: "")
     }
+
     var model by remember(vehicle) {
         mutableStateOf(vehicle?.model ?: "ГАЗель Бизнес")
     }
+
     var vin by remember(vehicle) {
         mutableStateOf(vehicle?.vin ?: "")
     }
+
     var year by remember(vehicle) {
         mutableStateOf(vehicle?.year?.toString() ?: "")
     }
 
+    var status by remember(vehicle) {
+        mutableStateOf(vehicle?.status ?: VehicleStatus.WORKING)
+    }
+
+    var statusMenuExpanded by remember {
+        mutableStateOf(false)
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
+
         title = {
-            Text(if (vehicle == null) "Новая ГАЗель" else "Изменить автомобиль")
+            Text(
+                if (vehicle == null) {
+                    "Новая ГАЗель"
+                } else {
+                    "Изменить автомобиль"
+                }
+            )
         },
+
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -227,12 +239,50 @@ private fun VehicleDialog(
 
                 OutlinedTextField(
                     value = year,
-                    onValueChange = { year = it.filter(Char::isDigit).take(4) },
+                    onValueChange = {
+                        year = it.filter(Char::isDigit).take(4)
+                    },
                     label = { Text("Год выпуска") },
                     singleLine = true
                 )
+
+                Text(
+                    "Статус автомобиля",
+                    style = MaterialTheme.typography.labelLarge
+                )
+
+                Box {
+                    OutlinedButton(
+                        onClick = {
+                            statusMenuExpanded = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(status.title)
+                    }
+
+                    DropdownMenu(
+                        expanded = statusMenuExpanded,
+                        onDismissRequest = {
+                            statusMenuExpanded = false
+                        }
+                    ) {
+                        VehicleStatus.values().forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(option.title)
+                                },
+                                onClick = {
+                                    status = option
+                                    statusMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
             }
         },
+
         confirmButton = {
             Button(
                 onClick = {
@@ -240,7 +290,8 @@ private fun VehicleDialog(
                         plate.trim().uppercase(),
                         model.trim(),
                         vin.trim(),
-                        year.toIntOrNull()
+                        year.toIntOrNull(),
+                        status
                     )
                 },
                 enabled = plate.isNotBlank() && model.isNotBlank()
@@ -248,6 +299,7 @@ private fun VehicleDialog(
                 Text("Сохранить")
             }
         },
+
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Отмена")
