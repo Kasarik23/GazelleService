@@ -1,6 +1,7 @@
 
 package ru.gazelleservice
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,11 +15,31 @@ import kotlinx.coroutines.tasks.await
 import ru.gazelleservice.data.VehicleRepository
 import ru.gazelleservice.model.Vehicle
 import ru.gazelleservice.model.VehicleStatus
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private data class DriverItem(
     val id: String,
     val fullName: String,
     val username: String
+)
+
+private data class VehicleHistoryEvent(
+    val status: String,
+    val comment: String,
+    val changedAt: Long
+)
+
+private data class VehicleHistoryItem(
+    val id: String,
+    val title: String,
+    val category: String,
+    val description: String,
+    val status: String,
+    val mechanicComment: String,
+    val createdAt: Long,
+    val events: List<VehicleHistoryEvent>
 )
 
 @Composable
@@ -37,6 +58,13 @@ fun VehicleScreen(
     var editingVehicle by remember { mutableStateOf<Vehicle?>(null) }
     var assigningVehicle by remember { mutableStateOf<Vehicle?>(null) }
     var savingAssignment by remember { mutableStateOf(false) }
+
+    var historyVehicle by remember { mutableStateOf<Vehicle?>(null) }
+    var historyItems by remember {
+        mutableStateOf<List<VehicleHistoryItem>>(emptyList())
+    }
+    var historyLoading by remember { mutableStateOf(false) }
+    var historyError by remember { mutableStateOf("") }
 
     fun loadData() {
         scope.launch {
@@ -67,6 +95,56 @@ fun VehicleScreen(
                 error = e.message ?: "Не удалось загрузить данные"
             } finally {
                 loading = false
+            }
+        }
+    }
+
+    fun loadVehicleHistory(vehicle: Vehicle) {
+        scope.launch {
+            historyLoading = true
+            historyError = ""
+            historyItems = emptyList()
+
+            try {
+                val snapshot = db.collection("repairRequests")
+                    .whereEqualTo("vehicleId", vehicle.id)
+                    .get()
+                    .await()
+
+                val result = snapshot.documents.map { doc ->
+                    val historySnapshot = doc.reference
+                        .collection("history")
+                        .orderBy("changedAt")
+                        .get()
+                        .await()
+
+                    val events = historySnapshot.documents.map { history ->
+                        VehicleHistoryEvent(
+                            status = history.getString("status") ?: "",
+                            comment = history.getString("comment") ?: "",
+                            changedAt = history.getLong("changedAt") ?: 0L
+                        )
+                    }
+
+                    VehicleHistoryItem(
+                        id = doc.id,
+                        title = doc.getString("faultTitle") ?: "Неисправность",
+                        category = doc.getString("category") ?: "",
+                        description = doc.getString("description") ?: "",
+                        status = doc.getString("status") ?: "",
+                        mechanicComment = doc.getString("mechanicComment") ?: "",
+                        createdAt = doc.getLong("createdAt") ?: 0L,
+                        events = events
+                    )
+                }.sortedByDescending { it.createdAt }
+
+                historyItems = result
+
+            } catch (e: Exception) {
+                historyError = e.message
+                    ?: "Не удалось загрузить историю автомобиля"
+            } finally {
+                historyLoading = false
             }
         }
     }
@@ -126,7 +204,14 @@ fun VehicleScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(vehicles, key = { it.id }) { vehicle ->
-                    Card(Modifier.fillMaxWidth()) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                historyVehicle = vehicle
+                                loadVehicleHistory(vehicle)
+                            }
+                    ) {
                         Column(
                             Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(7.dp)
@@ -175,12 +260,21 @@ fun VehicleScreen(
                                 Text("Назначить водителя")
                             }
 
-                            OutlinedButton(onClick = {
-                                editingVehicle = vehicle
-                                showDialog = true
-                            }) {
+                            OutlinedButton(
+                                onClick = {
+                                    editingVehicle = vehicle
+                                    showDialog = true
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Text("Изменить автомобиль")
                             }
+
+                            Text(
+                                "Нажмите на карточку, чтобы открыть историю заявок",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
@@ -370,6 +464,137 @@ fun VehicleScreen(
                 }
             }
         )
+    }
+
+    historyVehicle?.let { vehicle ->
+        AlertDialog(
+            onDismissRequest = {
+                historyVehicle = null
+            },
+            title = {
+                Text("История ${vehicle.plateNumber}")
+            },
+            text = {
+                Column {
+                    when {
+                        historyLoading -> {
+                            CircularProgressIndicator()
+                        }
+
+                        historyError.isNotBlank() -> {
+                            Text(
+                                historyError,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+
+                        historyItems.isEmpty() -> {
+                            Text("Заявок по этому автомобилю пока нет.")
+                        }
+
+                        else -> {
+                            LazyColumn(
+                                modifier = Modifier.heightIn(max = 480.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(
+                                    historyItems,
+                                    key = { it.id }
+                                ) { item ->
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                item.title,
+                                                style = MaterialTheme.typography.titleMedium
+                                            )
+
+                                            Text("Категория: ${item.category}")
+
+                                            Text(
+                                                "Создана: ${
+                                                    formatHistoryDate(item.createdAt)
+                                                }"
+                                            )
+
+                                            Text(
+                                                "Статус: ${historyStatusTitle(item.status)}"
+                                            )
+
+                                            if (item.description.isNotBlank()) {
+                                                Text("Описание: ${item.description}")
+                                            }
+
+                                            if (item.mechanicComment.isNotBlank()) {
+                                                Text(
+                                                    "Комментарий механика: ${item.mechanicComment}"
+                                                )
+                                            }
+
+                                            if (item.events.isNotEmpty()) {
+                                                HorizontalDivider()
+
+                                                Text(
+                                                    "История изменений",
+                                                    style = MaterialTheme.typography.titleSmall
+                                                )
+
+                                                item.events.forEach { event ->
+                                                    Text(
+                                                        "${historyStatusTitle(event.status)} — ${
+                                                            formatHistoryDate(event.changedAt)
+                                                        }"
+                                                    )
+
+                                                    if (event.comment.isNotBlank()) {
+                                                        Text("Комментарий: ${event.comment}")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        historyVehicle = null
+                    }
+                ) {
+                    Text("Закрыть")
+                }
+            }
+        )
+    }
+}
+
+private fun formatHistoryDate(timestamp: Long): String {
+    if (timestamp <= 0L) return "Не указана"
+
+    return SimpleDateFormat(
+        "dd.MM.yyyy HH:mm",
+        Locale.getDefault()
+    ).format(Date(timestamp))
+}
+
+private fun historyStatusTitle(status: String): String {
+    return when (status) {
+        "NEW" -> "Новая"
+        "ACCEPTED" -> "Принята в работу"
+        "PARTS_ORDERED" -> "Заказаны запчасти"
+        "READY_FOR_REPAIR" -> "Готова к ремонту"
+        "IN_REPAIR" -> "В ремонте"
+        "COMPLETED" -> "Завершена"
+        "REJECTED" -> "Отклонена"
+        else -> status
     }
 }
 
