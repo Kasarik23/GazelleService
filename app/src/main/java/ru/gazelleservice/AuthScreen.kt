@@ -117,7 +117,7 @@ fun AuthScreen(
 
                 scope.launch {
                     try {
-                        val user = repository.login(
+                        val user = repository.signIn(
                             username,
                             password
                         )
