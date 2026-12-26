@@ -5,7 +5,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -16,15 +15,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
-import ru.gazelleservice.data.AuthRepository
 import ru.gazelleservice.model.*
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { GazelleServiceApp() }
+        setContent {
+            GazelleServiceApp()
+        }
     }
 }
 
@@ -36,15 +35,25 @@ fun GazelleServiceApp() {
             primary = androidx.compose.ui.graphics.Color(0xFF173B57)
         )
     ) {
-        var currentUser by remember { mutableStateOf<AppUser?>(null) }
-        var checkingSession by remember { mutableStateOf(true) }
-        val auth = remember { FirebaseAuth.getInstance() }
-        val db = remember { FirebaseFirestore.getInstance() }
-        val repository = remember { AuthRepository() }
-        val scope = rememberCoroutineScope()
+        var currentUser by remember {
+            mutableStateOf<AppUser?>(null)
+        }
+
+        var checkingSession by remember {
+            mutableStateOf(true)
+        }
+
+        val auth = remember {
+            FirebaseAuth.getInstance()
+        }
+
+        val db = remember {
+            FirebaseFirestore.getInstance()
+        }
 
         LaunchedEffect(Unit) {
             val firebaseUser = auth.currentUser
+
             if (firebaseUser != null) {
                 try {
                     val doc = db.collection("users")
@@ -59,7 +68,8 @@ fun GazelleServiceApp() {
                         else -> null
                     }
 
-                    if (doc.exists() &&
+                    if (
+                        doc.exists() &&
                         doc.getBoolean("active") == true &&
                         role != null
                     ) {
@@ -69,8 +79,8 @@ fun GazelleServiceApp() {
                             username = doc.getString("username") ?: "",
                             role = role,
                             active = true,
-                            vehicleIds = doc.get("vehicleIds") as? List<String>
-                                ?: emptyList()
+                            vehicleIds = doc.get("vehicleIds")
+                                as? List<String> ?: emptyList()
                         )
                     } else {
                         auth.signOut()
@@ -79,26 +89,37 @@ fun GazelleServiceApp() {
                     auth.signOut()
                 }
             }
+
             checkingSession = false
         }
 
-        if (checkingSession) {
-            Box(
-                Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
-        } else if (currentUser == null) {
-            AuthScreen(onLoginSuccess = { currentUser = it })
-        } else {
-            MainContent(
-                user = currentUser!!,
-                onLogout = {
-                    auth.signOut()
-                    currentUser = null
+        when {
+            checkingSession -> {
+                Box(
+                    Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
                 }
-            )
+            }
+
+            currentUser == null -> {
+                AuthScreen(
+                    onLoginSuccess = { loggedInUser: AppUser ->
+                        currentUser = loggedInUser
+                    }
+                )
+            }
+
+            else -> {
+                MainContent(
+                    user = currentUser!!,
+                    onLogout = {
+                        auth.signOut()
+                        currentUser = null
+                    }
+                )
+            }
         }
     }
 }
@@ -109,15 +130,23 @@ private fun MainContent(
     user: AppUser,
     onLogout: () -> Unit
 ) {
-    var selected by remember { mutableStateOf("Главная") }
-    var showNewRequest by remember { mutableStateOf(false) }
+    var selected by remember {
+        mutableStateOf("Главная")
+    }
+
+    var showNewRequest by remember {
+        mutableStateOf(false)
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text("GAZELLE SERVICE", fontWeight = FontWeight.Bold)
+                        Text(
+                            "GAZELLE SERVICE",
+                            fontWeight = FontWeight.Bold
+                        )
                         Text(
                             "Обслуживание автопарка",
                             style = MaterialTheme.typography.labelSmall
@@ -126,7 +155,10 @@ private fun MainContent(
                 },
                 actions = {
                     IconButton(onClick = {}) {
-                        Icon(Icons.Default.Notifications, "Уведомления")
+                        Icon(
+                            Icons.Default.Notifications,
+                            "Уведомления"
+                        )
                     }
                 }
             )
@@ -140,10 +172,16 @@ private fun MainContent(
                     "Профиль" to Icons.Default.Person
                 ).forEach { (label, icon) ->
                     NavigationBarItem(
-                        selected == label,
-                        onClick = { selected = label },
-                        icon = { Icon(icon, null) },
-                        label = { Text(label) }
+                        selected = selected == label,
+                        onClick = {
+                            selected = label
+                        },
+                        icon = {
+                            Icon(icon, null)
+                        },
+                        label = {
+                            Text(label)
+                        }
                     )
                 }
             }
@@ -151,24 +189,36 @@ private fun MainContent(
         floatingActionButton = {
             if (selected == "Заявки") {
                 FloatingActionButton(
-                    onClick = { showNewRequest = true }
+                    onClick = {
+                        showNewRequest = true
+                    }
                 ) {
-                    Icon(Icons.Default.Add, "Создать заявку")
+                    Icon(
+                        Icons.Default.Add,
+                        "Создать заявку"
+                    )
                 }
             }
         }
     ) { padding ->
         when (selected) {
-            "Главная" -> HomeScreen(Modifier.padding(padding))
-            "Заявки" -> RequestsScreen(
-                Modifier.padding(padding),
-                onCreate = { showNewRequest = true }
+            "Главная" -> HomeScreen(
+                Modifier.padding(padding)
             )
+
+            "Заявки" -> RequestsScreen(
+                modifier = Modifier.padding(padding),
+                onCreate = {
+                    showNewRequest = true
+                }
+            )
+
             "Автомобили" -> PlaceholderScreen(
                 "Автомобили",
                 "Здесь будут отображаться автомобили автопарка.",
                 Modifier.padding(padding)
             )
+
             "Профиль" -> ProfileScreen(
                 user = user,
                 onLogout = onLogout,
@@ -178,7 +228,11 @@ private fun MainContent(
     }
 
     if (showNewRequest) {
-        NewRequestDialog(onDismiss = { showNewRequest = false })
+        NewRequestDialog(
+            onDismiss = {
+                showNewRequest = false
+            }
+        )
     }
 }
 
@@ -195,7 +249,9 @@ private fun ProfileScreen(
     }
 
     Column(
-        modifier.fillMaxSize().padding(20.dp),
+        modifier
+            .fillMaxSize()
+            .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
@@ -203,17 +259,22 @@ private fun ProfileScreen(
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
+
         Card(Modifier.fillMaxWidth()) {
             Column(
                 Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(user.fullName, fontWeight = FontWeight.Bold)
+                Text(
+                    user.fullName,
+                    fontWeight = FontWeight.Bold
+                )
                 Text("Логин: ${user.username}")
                 Text("Роль: $roleName")
                 Text("Статус: Активен")
             }
         }
+
         OutlinedButton(
             onClick = onLogout,
             modifier = Modifier.fillMaxWidth()
@@ -226,9 +287,13 @@ private fun ProfileScreen(
 }
 
 @Composable
-private fun HomeScreen(modifier: Modifier = Modifier) {
+private fun HomeScreen(
+    modifier: Modifier = Modifier
+) {
     Column(
-        modifier.fillMaxSize().padding(20.dp),
+        modifier
+            .fillMaxSize()
+            .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
@@ -236,12 +301,17 @@ private fun HomeScreen(modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
+
         Text("Состояние автопарка")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             MetricCard("Новые", "0", Modifier.weight(1f))
             MetricCard("В работе", "0", Modifier.weight(1f))
             MetricCard("Готовы", "0", Modifier.weight(1f))
         }
+
         Card(Modifier.fillMaxWidth()) {
             Column(
                 Modifier.padding(18.dp),
@@ -252,7 +322,9 @@ private fun HomeScreen(modifier: Modifier = Modifier) {
                     "Добро пожаловать в Gazelle Service",
                     fontWeight = FontWeight.SemiBold
                 )
-                Text("Управление заявками и автопарком ГАЗель Бизнес.")
+                Text(
+                    "Управление заявками и автопарком ГАЗель Бизнес."
+                )
             }
         }
     }
@@ -271,7 +343,10 @@ private fun MetricCard(
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
-            Text(title, style = MaterialTheme.typography.labelMedium)
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium
+            )
         }
     }
 }
@@ -282,7 +357,9 @@ private fun RequestsScreen(
     onCreate: () -> Unit
 ) {
     Column(
-        modifier.fillMaxSize().padding(20.dp),
+        modifier
+            .fillMaxSize()
+            .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
@@ -290,7 +367,9 @@ private fun RequestsScreen(
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
+
         Text("Здесь будут отображаться заявки автопарка.")
+
         OutlinedButton(
             onClick = onCreate,
             modifier = Modifier.fillMaxWidth()
@@ -304,44 +383,67 @@ private fun RequestsScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NewRequestDialog(onDismiss: () -> Unit) {
+private fun NewRequestDialog(
+    onDismiss: () -> Unit
+) {
     var plate by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(FaultCategory.ENGINE) }
+    var category by remember {
+        mutableStateOf(FaultCategory.ENGINE)
+    }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Новая заявка") },
+        title = {
+            Text("Новая заявка")
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
-                    plate, { plate = it },
-                    label = { Text("Госномер автомобиля") },
+                    value = plate,
+                    onValueChange = { plate = it },
+                    label = {
+                        Text("Госномер автомобиля")
+                    },
                     singleLine = true
                 )
+
                 ExposedDropdownMenuBox(
                     expanded = expanded,
-                    onExpandedChange = { expanded = it }
+                    onExpandedChange = {
+                        expanded = it
+                    }
                 ) {
                     OutlinedTextField(
-                        category.title,
-                        {},
+                        value = category.title,
+                        onValueChange = {},
                         readOnly = true,
-                        label = { Text("Характер неисправности") },
+                        label = {
+                            Text("Характер неисправности")
+                        },
                         trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded)
+                            ExposedDropdownMenuDefaults.TrailingIcon(
+                                expanded
+                            )
                         },
                         modifier = Modifier.menuAnchor()
                     )
+
                     ExposedDropdownMenu(
                         expanded = expanded,
-                        onDismissRequest = { expanded = false }
+                        onDismissRequest = {
+                            expanded = false
+                        }
                     ) {
                         FaultCategory.entries.forEach { item ->
                             DropdownMenuItem(
-                                text = { Text(item.title) },
+                                text = {
+                                    Text(item.title)
+                                },
                                 onClick = {
                                     category = item
                                     expanded = false
@@ -350,13 +452,21 @@ private fun NewRequestDialog(onDismiss: () -> Unit) {
                         }
                     }
                 }
+
                 OutlinedTextField(
-                    title, { title = it },
-                    label = { Text("Что неисправно?") }
+                    value = title,
+                    onValueChange = { title = it },
+                    label = {
+                        Text("Что неисправно?")
+                    }
                 )
+
                 OutlinedTextField(
-                    description, { description = it },
-                    label = { Text("Подробное описание") },
+                    value = description,
+                    onValueChange = { description = it },
+                    label = {
+                        Text("Подробное описание")
+                    },
                     minLines = 3
                 )
             }
@@ -370,7 +480,9 @@ private fun NewRequestDialog(onDismiss: () -> Unit) {
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) {
+                Text("Отмена")
+            }
         }
     )
 }
@@ -382,7 +494,9 @@ private fun PlaceholderScreen(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier.fillMaxSize().padding(20.dp),
+        modifier
+            .fillMaxSize()
+            .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
@@ -390,6 +504,7 @@ private fun PlaceholderScreen(
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
+
         Text(description)
     }
 }
