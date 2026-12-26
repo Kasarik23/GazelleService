@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "445609567724",
+    "project_id": "gazelle-service",
+    "storage_bucket": "gazelle-service.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:445609567724:android:eba98acd472760b2bd0cc9",
+        "android_client_info": {
+          "package_name": "ru.gazelleservice"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBgNW71TM-s1hBScqGnwihMiXOn7tQkLKA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
