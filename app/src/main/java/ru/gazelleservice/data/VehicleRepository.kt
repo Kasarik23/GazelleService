@@ -4,6 +4,7 @@ package ru.gazelleservice.data
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import ru.gazelleservice.model.Vehicle
+import ru.gazelleservice.model.VehicleStatus
 
 class VehicleRepository {
 
@@ -24,7 +25,8 @@ class VehicleRepository {
             "vin" to vehicle.vin.trim(),
             "year" to vehicle.year,
             "assignedDriverId" to vehicle.assignedDriverId,
-            "active" to vehicle.active
+            "active" to (vehicle.status != VehicleStatus.INACTIVE),
+            "status" to vehicle.status.name
         )
 
         ref.set(data).await()
@@ -33,6 +35,21 @@ class VehicleRepository {
 
     suspend fun getAll(): List<Vehicle> {
         return vehicles.get().await().documents.mapNotNull { doc ->
+
+            val active = doc.getBoolean("active") ?: true
+
+            val status = doc.getString("status")
+                ?.let {
+                    runCatching {
+                        VehicleStatus.valueOf(it)
+                    }.getOrNull()
+                }
+                ?: if (active) {
+                    VehicleStatus.WORKING
+                } else {
+                    VehicleStatus.INACTIVE
+                }
+
             Vehicle(
                 id = doc.id,
                 plateNumber = doc.getString("plateNumber") ?: "",
@@ -40,7 +57,8 @@ class VehicleRepository {
                 vin = doc.getString("vin") ?: "",
                 year = doc.getLong("year")?.toInt(),
                 assignedDriverId = doc.getString("assignedDriverId"),
-                active = doc.getBoolean("active") ?: true
+                active = status != VehicleStatus.INACTIVE,
+                status = status
             )
         }
     }
@@ -56,15 +74,27 @@ class VehicleRepository {
             "vin" to vehicle.vin.trim(),
             "year" to vehicle.year,
             "assignedDriverId" to vehicle.assignedDriverId,
-            "active" to vehicle.active
+            "active" to (vehicle.status != VehicleStatus.INACTIVE),
+            "status" to vehicle.status.name
         )
 
         vehicles.document(vehicle.id).update(data).await()
     }
 
+    suspend fun setStatus(id: String, status: VehicleStatus) {
+        vehicles.document(id).update(
+            mapOf(
+                "status" to status.name,
+                "active" to (status != VehicleStatus.INACTIVE)
+            )
+        ).await()
+    }
+
     suspend fun setActive(id: String, active: Boolean) {
-        vehicles.document(id)
-            .update("active", active)
-            .await()
+        setStatus(
+            id,
+            if (active) VehicleStatus.WORKING
+            else VehicleStatus.INACTIVE
+        )
     }
 }
