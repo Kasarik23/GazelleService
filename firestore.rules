@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function role() { return request.auth.token.role; }
+    function isManager() { return signedIn() && role() == 'MANAGER'; }
+    function isMechanic() { return signedIn() && role() == 'MECHANIC'; }
+    function isStaff() { return isManager() || isMechanic(); }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isManager() || isMechanic());
+      allow create, update, delete: if isManager();
+    }
+    match /vehicles/{vehicleId} {
+      allow read: if isStaff() || (signedIn() && request.auth.uid in resource.data.assignedDriverIds);
+      allow create, update, delete: if isManager();
+    }
+    match /repairRequests/{requestId} {
+      allow read: if isStaff() || (signedIn() && resource.data.driverId == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.driverId == request.auth.uid
+        && request.resource.data.status == 'NEW';
+      allow update: if isStaff();
+      allow delete: if isManager();
+      match /history/{historyId} {
+        allow read: if isStaff() || (signedIn() && get(/databases/$(database)/documents/repairRequests/$(requestId)).data.driverId == request.auth.uid);
+        allow create: if isStaff() || (signedIn() && get(/databases/$(database)/documents/repairRequests/$(requestId)).data.driverId == request.auth.uid);
+        allow update, delete: if false;
+      }
+    }
+  }
+}
