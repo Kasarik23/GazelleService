@@ -809,3 +809,54 @@ private fun statusTitle(status: RepairStatus): String {
         RepairStatus.REJECTED -> "Отклонена"
     }
 }
+
+@Composable
+private fun ProfileScreen(
+    user: AppUser,
+    onLogout: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(
+            "Мой профиль",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+
+        Card(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("ФИО: ${user.fullName}")
+                Text("Логин: ${user.username}")
+
+                Text(
+                    "Роль: ${
+                        when (user.role) {
+                            UserRole.MANAGER -> "Руководитель"
+                            UserRole.MECHANIC -> "Механик"
+                            UserRole.DRIVER -> "Водитель"
+                        }
+                    }"
+                )
+            }
+        }
+
+        Button(
+            onClick = onLogout,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.Logout, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Выйти из аккаунта")
+        }
+    }
+}
