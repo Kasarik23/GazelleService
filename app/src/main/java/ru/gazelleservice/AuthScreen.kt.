@@ -40,16 +40,14 @@ fun AuthScreen(
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            "GAZELLE SERVICE",
+            text = "GAZELLE SERVICE",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
 
         Spacer(Modifier.height(8.dp))
-
         Text("Система управления автопарком")
-
         Spacer(Modifier.height(36.dp))
 
         OutlinedTextField(
@@ -83,9 +81,11 @@ fun AuthScreen(
                 Icon(Icons.Default.Lock, null)
             },
             singleLine = true,
-            visualTransformation =
-                if (passwordVisible) VisualTransformation.None
-                else PasswordVisualTransformation(),
+            visualTransformation = if (passwordVisible) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password
             ),
@@ -103,9 +103,8 @@ fun AuthScreen(
         if (error.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
             Text(
-                error,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium
+                text = error,
+                color = MaterialTheme.colorScheme.error
             )
         }
 
@@ -124,12 +123,8 @@ fun AuthScreen(
                         )
                         onLoginSuccess(user)
                     } catch (e: Exception) {
-                        error = when {
-                            e.message?.contains("password", true) == true ->
-                                "Неверный логин или пароль"
-                            else -> e.message
-                                ?: "Не удалось выполнить вход"
-                        }
+                        error = e.message
+                            ?: "Не удалось выполнить вход"
                     } finally {
                         loading = false
                     }
