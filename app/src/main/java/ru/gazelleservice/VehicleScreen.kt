@@ -8,32 +8,63 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import ru.gazelleservice.data.VehicleRepository
 import ru.gazelleservice.model.Vehicle
 import ru.gazelleservice.model.VehicleStatus
+
+private data class DriverItem(
+    val id: String,
+    val fullName: String,
+    val username: String
+)
 
 @Composable
 fun VehicleScreen(
     modifier: Modifier = Modifier
 ) {
     val repository = remember { VehicleRepository() }
+    val db = remember { FirebaseFirestore.getInstance() }
     val scope = rememberCoroutineScope()
 
     var vehicles by remember { mutableStateOf<List<Vehicle>>(emptyList()) }
+    var drivers by remember { mutableStateOf<List<DriverItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var showDialog by remember { mutableStateOf(false) }
     var editingVehicle by remember { mutableStateOf<Vehicle?>(null) }
+    var assigningVehicle by remember { mutableStateOf<Vehicle?>(null) }
+    var savingAssignment by remember { mutableStateOf(false) }
 
-    fun loadVehicles() {
+    fun loadData() {
         scope.launch {
             loading = true
             error = ""
+
             try {
                 vehicles = repository.getAll()
+
+                val snapshot = db.collection("users")
+                    .whereEqualTo("role", "driver")
+                    .get()
+                    .await()
+
+                drivers = snapshot.documents.mapNotNull { doc ->
+                    if (doc.getBoolean("active") != true) {
+                        null
+                    } else {
+                        DriverItem(
+                            id = doc.id,
+                            fullName = doc.getString("fullName") ?: "",
+                            username = doc.getString("username") ?: ""
+                        )
+                    }
+                }.sortedBy { it.fullName.lowercase() }
+
             } catch (e: Exception) {
-                error = e.message ?: "Не удалось загрузить автомобили"
+                error = e.message ?: "Не удалось загрузить данные"
             } finally {
                 loading = false
             }
@@ -41,7 +72,11 @@ fun VehicleScreen(
     }
 
     LaunchedEffect(Unit) {
-        loadVehicles()
+        loadData()
+    }
+
+    val driverNames = drivers.associate {
+        it.id to it.fullName
     }
 
     Column(
@@ -67,15 +102,19 @@ fun VehicleScreen(
             }
         }
 
+        OutlinedButton(
+            onClick = { loadData() },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !loading
+        ) {
+            Text("Обновить данные")
+        }
+
         if (error.isNotBlank()) {
             Text(
                 error,
                 color = MaterialTheme.colorScheme.error
             )
-
-            OutlinedButton(onClick = { loadVehicles() }) {
-                Text("Повторить")
-            }
         }
 
         if (loading) {
@@ -112,11 +151,35 @@ fun VehicleScreen(
                                 style = MaterialTheme.typography.titleMedium
                             )
 
+                            val assignedName = vehicle.assignedDriverId
+                                ?.let { driverNames[it] }
+
+                            Text(
+                                "Водитель: ${
+                                    assignedName ?: if (
+                                        vehicle.assignedDriverId != null
+                                    ) {
+                                        "Не найден в списке"
+                                    } else {
+                                        "Не назначен"
+                                    }
+                                }"
+                            )
+
+                            OutlinedButton(
+                                onClick = {
+                                    assigningVehicle = vehicle
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Назначить водителя")
+                            }
+
                             OutlinedButton(onClick = {
                                 editingVehicle = vehicle
                                 showDialog = true
                             }) {
-                                Text("Изменить")
+                                Text("Изменить автомобиль")
                             }
                         }
                     }
@@ -158,10 +221,151 @@ fun VehicleScreen(
                         }
 
                         showDialog = false
-                        loadVehicles()
+                        loadData()
                     } catch (e: Exception) {
                         error = e.message
                             ?: "Не удалось сохранить автомобиль"
+                    }
+                }
+            }
+        )
+    }
+
+    assigningVehicle?.let { vehicle ->
+        var selectedDriverId by remember(vehicle) {
+            mutableStateOf(vehicle.assignedDriverId ?: "")
+        }
+
+        var menuExpanded by remember {
+            mutableStateOf(false)
+        }
+
+        AlertDialog(
+            onDismissRequest = {
+                if (!savingAssignment) {
+                    assigningVehicle = null
+                }
+            },
+            title = {
+                Text("Назначение водителя")
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Автомобиль: ${vehicle.plateNumber}")
+
+                    Box {
+                        OutlinedButton(
+                            onClick = {
+                                menuExpanded = true
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !savingAssignment
+                        ) {
+                            Text(
+                                drivers.firstOrNull {
+                                    it.id == selectedDriverId
+                                }?.fullName ?: "Выберите водителя"
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = {
+                                menuExpanded = false
+                            }
+                        ) {
+                            drivers.forEach { driver ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "${driver.fullName} (${driver.username})"
+                                        )
+                                    },
+                                    onClick = {
+                                        selectedDriverId = driver.id
+                                        menuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (drivers.isEmpty()) {
+                        Text("Активных водителей пока нет.")
+                    }
+
+                    if (savingAssignment) {
+                        CircularProgressIndicator()
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            savingAssignment = true
+
+                            try {
+                                repository.assignDriver(
+                                    vehicle.id,
+                                    selectedDriverId.ifBlank { null }
+                                )
+
+                                assigningVehicle = null
+                                loadData()
+                            } catch (e: Exception) {
+                                error = e.message
+                                    ?: "Не удалось назначить водителя"
+                            } finally {
+                                savingAssignment = false
+                            }
+                        }
+                    },
+                    enabled = !savingAssignment &&
+                        (selectedDriverId.isNotBlank() ||
+                            vehicle.assignedDriverId != null)
+                ) {
+                    Text("Сохранить")
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (vehicle.assignedDriverId != null) {
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    savingAssignment = true
+
+                                    try {
+                                        repository.assignDriver(
+                                            vehicle.id,
+                                            null
+                                        )
+                                        assigningVehicle = null
+                                        loadData()
+                                    } catch (e: Exception) {
+                                        error = e.message
+                                            ?: "Не удалось снять водителя"
+                                    } finally {
+                                        savingAssignment = false
+                                    }
+                                }
+                            },
+                            enabled = !savingAssignment
+                        ) {
+                            Text("Снять водителя")
+                        }
+                    }
+
+                    TextButton(
+                        onClick = {
+                            assigningVehicle = null
+                        },
+                        enabled = !savingAssignment
+                    ) {
+                        Text("Отмена")
                     }
                 }
             }
@@ -201,7 +405,6 @@ private fun VehicleDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-
         title = {
             Text(
                 if (vehicle == null) {
@@ -211,7 +414,6 @@ private fun VehicleDialog(
                 }
             )
         },
-
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -282,7 +484,6 @@ private fun VehicleDialog(
                 }
             }
         },
-
         confirmButton = {
             Button(
                 onClick = {
@@ -299,7 +500,6 @@ private fun VehicleDialog(
                 Text("Сохранить")
             }
         },
-
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Отмена")
