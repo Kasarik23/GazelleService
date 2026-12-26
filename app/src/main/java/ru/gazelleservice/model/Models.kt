@@ -67,6 +67,8 @@ data class RepairRequest(
     val mechanicComment: String = "",
     val parts: List<String> = emptyList(),
     val photoUrls: List<String> = emptyList(),
+    val partsCost: Long = 0,
+    val laborCost: Long = 0,
     val createdAt: Long = 0,
     val updatedAt: Long = 0
 )
