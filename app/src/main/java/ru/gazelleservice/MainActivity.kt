@@ -138,6 +138,18 @@ private fun MainContent(
         mutableStateOf(false)
     }
 
+    val navigationItems = listOf(
+        "Главная" to Icons.Default.Dashboard,
+        "Заявки" to Icons.Default.Build,
+        "Автомобили" to Icons.Default.LocalShipping
+    ) + if (user.role == UserRole.MANAGER) {
+        listOf("Сотрудники" to Icons.Default.Group)
+    } else {
+        emptyList()
+    } + listOf(
+        "Профиль" to Icons.Default.Person
+    )
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -165,12 +177,7 @@ private fun MainContent(
         },
         bottomBar = {
             NavigationBar {
-                listOf(
-                    "Главная" to Icons.Default.Dashboard,
-                    "Заявки" to Icons.Default.Build,
-                    "Автомобили" to Icons.Default.LocalShipping,
-                    "Профиль" to Icons.Default.Person
-                ).forEach { (label, icon) ->
+                navigationItems.forEach { (label, icon) ->
                     NavigationBarItem(
                         selected = selected == label,
                         onClick = {
@@ -214,8 +221,20 @@ private fun MainContent(
             )
 
             "Автомобили" -> VehicleScreen(
-    modifier = Modifier.padding(padding)
-)
+                modifier = Modifier.padding(padding)
+            )
+
+            "Сотрудники" -> {
+                if (user.role == UserRole.MANAGER) {
+                    EmployeeScreen(
+                        modifier = Modifier.padding(padding)
+                    )
+                } else {
+                    HomeScreen(
+                        Modifier.padding(padding)
+                    )
+                }
+            }
 
             "Профиль" -> ProfileScreen(
                 user = user,
