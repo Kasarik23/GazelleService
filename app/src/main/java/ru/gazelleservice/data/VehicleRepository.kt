@@ -8,8 +8,9 @@ import ru.gazelleservice.model.VehicleStatus
 
 class VehicleRepository {
 
-    private val vehicles =
-        FirebaseFirestore.getInstance().collection("vehicles")
+    private val db = FirebaseFirestore.getInstance()
+    private val vehicles = db.collection("vehicles")
+    private val users = db.collection("users")
 
     suspend fun add(vehicle: Vehicle): String {
         require(vehicle.plateNumber.isNotBlank()) {
@@ -79,6 +80,94 @@ class VehicleRepository {
         )
 
         vehicles.document(vehicle.id).update(data).await()
+    }
+
+    suspend fun assignDriver(
+        vehicleId: String,
+        driverId: String?
+    ) {
+        require(vehicleId.isNotBlank()) {
+            "Не указан автомобиль"
+        }
+
+        db.runTransaction { transaction ->
+
+            val vehicleRef = vehicles.document(vehicleId)
+            val vehicleSnapshot = transaction.get(vehicleRef)
+
+            check(vehicleSnapshot.exists()) {
+                "Автомобиль не найден"
+            }
+
+            val oldDriverId =
+                vehicleSnapshot.getString("assignedDriverId")
+
+            if (oldDriverId == driverId) {
+                return@runTransaction
+            }
+
+            val oldDriverRef = oldDriverId
+                ?.let { users.document(it) }
+
+            val newDriverRef = driverId
+                ?.let { users.document(it) }
+
+            val oldDriverSnapshot = oldDriverRef?.let {
+                transaction.get(it)
+            }
+
+            val newDriverSnapshot = newDriverRef?.let {
+                transaction.get(it)
+            }
+
+            if (driverId != null) {
+                check(newDriverSnapshot?.exists() == true) {
+                    "Водитель не найден"
+                }
+
+                check(newDriverSnapshot.getString("role") == "driver") {
+                    "Выбранный сотрудник не является водителем"
+                }
+
+                check(newDriverSnapshot.getBoolean("active") == true) {
+                    "Учётная запись водителя заблокирована"
+                }
+            }
+
+            if (oldDriverRef != null &&
+                oldDriverSnapshot?.exists() == true
+            ) {
+                val oldIds = (
+                    oldDriverSnapshot.get("vehicleIds") as? List<*>
+                )?.filterIsInstance<String>() ?: emptyList()
+
+                transaction.update(
+                    oldDriverRef,
+                    "vehicleIds",
+                    oldIds.filter { it != vehicleId }
+                )
+            }
+
+            if (newDriverRef != null &&
+                newDriverSnapshot != null
+            ) {
+                val newIds = (
+                    newDriverSnapshot.get("vehicleIds") as? List<*>
+                )?.filterIsInstance<String>() ?: emptyList()
+
+                transaction.update(
+                    newDriverRef,
+                    "vehicleIds",
+                    (newIds + vehicleId).distinct()
+                )
+            }
+
+            transaction.update(
+                vehicleRef,
+                "assignedDriverId",
+                driverId
+            )
+        }.await()
     }
 
     suspend fun setStatus(id: String, status: VehicleStatus) {
