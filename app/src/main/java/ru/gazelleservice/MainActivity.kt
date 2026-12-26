@@ -95,7 +95,7 @@ fun GazelleServiceApp() {
             MainContent(
                 user = currentUser!!,
                 onLogout = {
-                    repository.logout()
+                    auth.signOut()
                     currentUser = null
                 }
             )
