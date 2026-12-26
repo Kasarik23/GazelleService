@@ -58,11 +58,19 @@ class AuthRepository {
             throw Exception("Профиль пользователя не найден")
         }
 
-        val active = document.getBoolean("active") ?: false
+        val activeValue = document.get("active")
+
+        val active = when (activeValue) {
+            is Boolean -> activeValue
+            is String -> activeValue.equals("true", ignoreCase = true)
+            else -> false
+        }
 
         if (!active) {
             auth.signOut()
-            throw Exception("Учётная запись заблокирована")
+            throw Exception(
+                "Учётная запись заблокирована. Значение active: $activeValue"
+            )
         }
 
         val role = when (document.getString("role")) {
