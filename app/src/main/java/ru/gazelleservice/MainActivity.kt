@@ -13,11 +13,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import ru.gazelleservice.data.RepairRepository
@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
 fun GazelleServiceApp() {
     MaterialTheme(
         colorScheme = lightColorScheme(
-            primary = androidx.compose.ui.graphics.Color(0xFF173B57)
+            primary = Color(0xFF173B57)
         )
     ) {
         var currentUser by remember {
@@ -167,7 +167,10 @@ private fun MainContent(
                 },
                 actions = {
                     IconButton(onClick = {}) {
-                        Icon(Icons.Default.Notifications, "Уведомления")
+                        Icon(
+                            Icons.Default.Notifications,
+                            contentDescription = "Уведомления"
+                        )
                     }
                 }
             )
@@ -178,7 +181,7 @@ private fun MainContent(
                     NavigationBarItem(
                         selected = selected == label,
                         onClick = { selected = label },
-                        icon = { Icon(icon, null) },
+                        icon = { Icon(icon, contentDescription = null) },
                         label = { Text(label) }
                     )
                 }
@@ -192,14 +195,18 @@ private fun MainContent(
                 FloatingActionButton(
                     onClick = { showNewRequest = true }
                 ) {
-                    Icon(Icons.Default.Add, "Создать заявку")
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = "Создать заявку"
+                    )
                 }
             }
         }
     ) { padding ->
         when (selected) {
             "Главная" -> HomeScreen(
-                Modifier.padding(padding)
+                modifier = Modifier.padding(padding),
+                user = user
             )
 
             "Заявки" -> RequestsScreen(
@@ -217,7 +224,10 @@ private fun MainContent(
                         modifier = Modifier.padding(padding)
                     )
                 } else {
-                    HomeScreen(Modifier.padding(padding))
+                    HomeScreen(
+                        modifier = Modifier.padding(padding),
+                        user = user
+                    )
                 }
             }
 
@@ -238,6 +248,59 @@ private fun MainContent(
 }
 
 @Composable
+private fun HomeScreen(
+    modifier: Modifier = Modifier,
+    user: AppUser
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(
+            "Главная",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold
+        )
+
+        Text(
+            "Здравствуйте, ${user.fullName}!",
+            style = MaterialTheme.typography.titleLarge
+        )
+
+        Card(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "GAZELLE SERVICE",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Text(
+                    when (user.role) {
+                        UserRole.MANAGER -> "Панель руководителя"
+                        UserRole.MECHANIC -> "Рабочее место механика"
+                        UserRole.DRIVER -> "Кабинет водителя"
+                    }
+                )
+
+                Text("Управление обслуживанием автопарка")
+            }
+        }
+
+        Text(
+            "Для просмотра заявок выберите раздел «Заявки» внизу экрана."
+        )
+    }
+}
+
+@Composable
 private fun RequestsScreen(
     user: AppUser,
     modifier: Modifier = Modifier
@@ -251,6 +314,7 @@ private fun RequestsScreen(
 
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+
     var selectedRequest by remember {
         mutableStateOf<RepairRequest?>(null)
     }
@@ -269,28 +333,29 @@ private fun RequestsScreen(
             loading = false
         } else {
             loading = true
+        }
 
-            val registration = query.addSnapshotListener { snapshot, exception ->
-                if (exception != null) {
-                    error = exception.message
-                        ?: "Не удалось загрузить заявки"
-                    loading = false
-                } else if (snapshot != null) {
-                    requests = snapshot.documents.mapNotNull { document ->
-                        document.toObject(RepairRequest::class.java)
-                            ?.copy(id = document.id)
-                    }
-                    error = ""
-                    loading = false
+        val registration = query?.addSnapshotListener {
+                snapshot, exception ->
+
+            if (exception != null) {
+                error = exception.message
+                    ?: "Не удалось загрузить заявки"
+                loading = false
+            } else if (snapshot != null) {
+                requests = snapshot.documents.mapNotNull { document ->
+                    document.toObject(RepairRequest::class.java)
+                        ?.copy(id = document.id)
                 }
-            }
 
-            onDispose {
-                registration.remove()
+                error = ""
+                loading = false
             }
         }
 
-        onDispose { }
+        onDispose {
+            registration?.remove()
+        }
     }
 
     Column(
@@ -305,11 +370,13 @@ private fun RequestsScreen(
             fontWeight = FontWeight.Bold
         )
 
-        if (user.role == UserRole.DRIVER) {
-            Text("Заявки закреплённых за вами автомобилей")
-        } else {
-            Text("Заявки автопарка")
-        }
+        Text(
+            if (user.role == UserRole.DRIVER) {
+                "Заявки закреплённых за вами автомобилей"
+            } else {
+                "Заявки автопарка"
+            }
+        )
 
         if (error.isNotBlank()) {
             Text(
@@ -363,9 +430,7 @@ private fun RequestsScreen(
                                 "Статус: ${statusTitle(request.status)}"
                             )
 
-                            Text(
-                                "Создал: ${request.driverName}"
-                            )
+                            Text("Создал: ${request.driverName}")
 
                             if (request.mechanicComment.isNotBlank()) {
                                 Text(
@@ -402,7 +467,6 @@ private fun RequestsScreen(
 
                 val historyRef = ref.collection("history").document()
                 val now = System.currentTimeMillis()
-
                 val batch = db.batch()
 
                 batch.update(
@@ -445,9 +509,17 @@ private fun RequestDetailsDialog(
         mutableStateOf(request.mechanicComment)
     }
 
-    var expanded by remember { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
+    var expanded by remember {
+        mutableStateOf(false)
+    }
+
+    var saving by remember {
+        mutableStateOf(false)
+    }
+
+    var error by remember {
+        mutableStateOf("")
+    }
 
     val scope = rememberCoroutineScope()
 
@@ -485,11 +557,15 @@ private fun RequestDetailsDialog(
 
                         DropdownMenu(
                             expanded = expanded,
-                            onDismissRequest = { expanded = false }
+                            onDismissRequest = {
+                                expanded = false
+                            }
                         ) {
                             RepairStatus.values().forEach { option ->
                                 DropdownMenuItem(
-                                    text = { Text(statusTitle(option)) },
+                                    text = {
+                                        Text(statusTitle(option))
+                                    },
                                     onClick = {
                                         status = option
                                         expanded = false
@@ -502,7 +578,9 @@ private fun RequestDetailsDialog(
                     OutlinedTextField(
                         value = comment,
                         onValueChange = { comment = it },
-                        label = { Text("Комментарий механика") },
+                        label = {
+                            Text("Комментарий механика")
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2
                     )
@@ -583,15 +661,29 @@ private fun NewRequestDialog(
     }
 
     var loading by remember { mutableStateOf(true) }
+
     var category by remember {
         mutableStateOf(FaultCategory.ENGINE)
     }
+
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    var expanded by remember { mutableStateOf(false) }
-    var categoryExpanded by remember { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
+
+    var expanded by remember {
+        mutableStateOf(false)
+    }
+
+    var categoryExpanded by remember {
+        mutableStateOf(false)
+    }
+
+    var saving by remember {
+        mutableStateOf(false)
+    }
+
+    var error by remember {
+        mutableStateOf("")
+    }
 
     LaunchedEffect(user.uid, user.vehicleIds) {
         loading = true
@@ -613,10 +705,13 @@ private fun NewRequestDialog(
                     Vehicle(
                         id = document.id,
                         plateNumber = document.getString("plateNumber") ?: "",
-                        model = document.getString("model") ?: "ГАЗель Бизнес",
+                        model = document.getString("model")
+                            ?: "ГАЗель Бизнес",
                         vin = document.getString("vin") ?: "",
                         year = document.getLong("year")?.toInt(),
-                        assignedDriverId = document.getString("assignedDriverId"),
+                        assignedDriverId = document.getString(
+                            "assignedDriverId"
+                        ),
                         active = document.getBoolean("active") ?: true,
                         status = runCatching {
                             VehicleStatus.valueOf(
@@ -630,14 +725,17 @@ private fun NewRequestDialog(
             vehicles = loaded
             selectedVehicle = loaded.firstOrNull()
         } catch (e: Exception) {
-            error = e.message ?: "Не удалось загрузить автомобили"
+            error = e.message
+                ?: "Не удалось загрузить автомобили"
         } finally {
             loading = false
         }
     }
 
     AlertDialog(
-        
+        onDismissRequest = {
+            if (!saving) onDismiss()
+        },
         title = {
             Text("Новая заявка на ремонт")
         },
@@ -666,219 +764,9 @@ private fun NewRequestDialog(
 
                         DropdownMenu(
                             expanded = expanded,
-                            onDismissRequest = { expanded = false }
-                        ) {
-                            vehicles.forEach { vehicle ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text("${vehicle.plateNumber} — ${vehicle.model}")
-                                    },
-                                    onClick = {
-                                        selectedVehicle = vehicle
-                                        expanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Text("Категория неисправности")
-
-                    Box {
-                        OutlinedButton(
-                            onClick = { categoryExpanded = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(category.title)
-                        }
-
-                        DropdownMenu(
-                            expanded = categoryExpanded,
                             onDismissRequest = {
-                                categoryExpanded = false
+                                expanded = false
                             }
-                        ) {
-                            FaultCategory.values().forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(option.title) },
-                                    onClick = {
-                                        category = option
-                                        categoryExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text("Что неисправно?") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = description,
-                        onValueChange = { description = it },
-                        label = { Text("Описание неисправности") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 3
-                    )
-                }
-
-                if (error.isNotBlank()) {
-                    Text(
-                        error,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-
-                if (saving) {
-                    CircularProgressIndicator()
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    scope.launch {
-                        saving = true
-                        error = ""
-
-                        try {
-                            val vehicle = selectedVehicle
-                                ?: throw Exception("Выберите автомобиль")
-
-                            if (title.isBlank()) {
-                                throw Exception("Укажите неисправность")
-                            }
-
-                            repository.create(
-                                RepairRequest(
-                                    vehicleId = vehicle.id,
-                                    vehiclePlate = vehicle.plateNumber,
-                                    driverName = user.fullName,
-                                    category = category,
-                                    faultTitle = title.trim(),
-                                    description = description.trim()
-                                )
-                            )
-
-                            onDismiss()
-                        } catch (e: Exception) {
-                            error = e.message
-                                ?: "Не удалось создать заявку"
-                        } finally {
-                            saving = false
-                        }
-                    }
-                },
-                enabled = !saving && !loading &&
-                    selectedVehicle != null && title.isNotBlank()
-            ) {
-                Text("Отправить заявку")
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !saving
-            ) {
-                Text("Отмена")
-            }
-        }
-    )
-}
-
-@Composable
-private fun ProfileScreen(
-    user: AppUser,
-    onLogout: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text(
-            "Мой профиль",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("ФИО: ${user.fullName}")
-                Text("Логин: ${user.username}")
-                Text(
-                    "Роль: " + when (user.role) {
-                        UserRole.MANAGER -> "Руководитель"
-                        UserRole.MECHANIC -> "Механик"
-                        UserRole.DRIVER -> "Водитель"
-                    }
-                )
-            }
-        }
-
-        Button(
-            onClick = onLogout,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Default.Logout, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Выйти из аккаунта")
-        }
-    }
-}
-
-private fun statusTitle(status: RepairStatus): String {
-    return when (status) {
-        RepairStatus.NEW -> "Новая"
-        RepairStatus.ACCEPTED -> "Принята в работу"
-        RepairStatus.PARTS_ORDERED -> "Заказаны запчасти"
-        RepairStatus.READY_FOR_REPAIR -> "Готова к ремонту"
-        RepairStatus.IN_REPAIR -> "В ремонте"
-        RepairStatus.COMPLETED -> "Завершена"
-        RepairStatus.REJECTED -> "Отклонена"
-    }
-}
-
-        },
-        
-        title = {
-            Text("Новая заявка на ремонт")
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (loading) {
-                    CircularProgressIndicator()
-                    Text("Загрузка автомобилей...")
-                } else if (vehicles.isEmpty()) {
-                    Text("За вами не закреплён автомобиль.")
-                } else {
-                    Text("Автомобиль")
-
-                    Box {
-                        OutlinedButton(
-                            onClick = { expanded = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                selectedVehicle?.plateNumber
-                                    ?: "Выберите автомобиль"
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = expanded,
-                            onDismissRequest = { expanded = false }
                         ) {
                             vehicles.forEach { vehicle ->
                                 DropdownMenuItem(
@@ -900,7 +788,9 @@ private fun statusTitle(status: RepairStatus): String {
 
                     Box {
                         OutlinedButton(
-                            onClick = { categoryExpanded = true },
+                            onClick = {
+                                categoryExpanded = true
+                            },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(category.title)
@@ -914,7 +804,9 @@ private fun statusTitle(status: RepairStatus): String {
                         ) {
                             FaultCategory.values().forEach { option ->
                                 DropdownMenuItem(
-                                    text = { Text(option.title) },
+                                    text = {
+                                        Text(option.title)
+                                    },
                                     onClick = {
                                         category = option
                                         categoryExpanded = false
@@ -927,15 +819,21 @@ private fun statusTitle(status: RepairStatus): String {
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("Что неисправно?") },
+                        label = {
+                            Text("Что неисправно?")
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
 
                     OutlinedTextField(
                         value = description,
-                        onValueChange = { description = it },
-                        label = { Text("Описание неисправности") },
+                        onValueChange = {
+                            description = it
+                        },
+                        label = {
+                            Text("Описание неисправности")
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 3
                     )
@@ -1007,18 +905,6 @@ private fun statusTitle(status: RepairStatus): String {
     )
 }
 
-private fun statusTitle(status: RepairStatus): String {
-    return when (status) {
-        RepairStatus.NEW -> "Новая"
-        RepairStatus.ACCEPTED -> "Принята в работу"
-        RepairStatus.PARTS_ORDERED -> "Заказаны запчасти"
-        RepairStatus.READY_FOR_REPAIR -> "Готова к ремонту"
-        RepairStatus.IN_REPAIR -> "В ремонте"
-        RepairStatus.COMPLETED -> "Завершена"
-        RepairStatus.REJECTED -> "Отклонена"
-    }
-}
-
 @Composable
 private fun ProfileScreen(
     user: AppUser,
@@ -1063,9 +949,24 @@ private fun ProfileScreen(
             onClick = onLogout,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Icon(Icons.Default.Logout, contentDescription = null)
+            Icon(
+                Icons.Default.Logout,
+                contentDescription = null
+            )
             Spacer(Modifier.width(8.dp))
             Text("Выйти из аккаунта")
         }
+    }
+}
+
+private fun statusTitle(status: RepairStatus): String {
+    return when (status) {
+        RepairStatus.NEW -> "Новая"
+        RepairStatus.ACCEPTED -> "Принята в работу"
+        RepairStatus.PARTS_ORDERED -> "Заказаны запчасти"
+        RepairStatus.READY_FOR_REPAIR -> "Готова к ремонту"
+        RepairStatus.IN_REPAIR -> "В ремонте"
+        RepairStatus.COMPLETED -> "Завершена"
+        RepairStatus.REJECTED -> "Отклонена"
     }
 }
