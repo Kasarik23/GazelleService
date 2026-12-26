@@ -213,11 +213,9 @@ private fun MainContent(
                 }
             )
 
-            "Автомобили" -> PlaceholderScreen(
-                "Автомобили",
-                "Здесь будут отображаться автомобили автопарка.",
-                Modifier.padding(padding)
-            )
+            "Автомобили" -> VehicleScreen(
+    modifier = Modifier.padding(padding)
+)
 
             "Профиль" -> ProfileScreen(
                 user = user,
