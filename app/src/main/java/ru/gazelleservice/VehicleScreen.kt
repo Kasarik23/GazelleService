@@ -1,4 +1,3 @@
-
 package ru.gazelleservice
 
 import androidx.compose.foundation.clickable
@@ -465,8 +464,7 @@ fun VehicleScreen(
             }
         )
     }
-
-    historyVehicle?.let { vehicle ->
+        historyVehicle?.let { vehicle ->
         AlertDialog(
             onDismissRequest = {
                 historyVehicle = null
@@ -493,8 +491,59 @@ fun VehicleScreen(
                         }
 
                         else -> {
+                            val totalRequests = historyItems.size
+
+                            val completedRequests = historyItems.count {
+                                it.status == "COMPLETED"
+                            }
+
+                            val activeRequests = historyItems.count {
+                                it.status in listOf(
+                                    "ACCEPTED",
+                                    "PARTS_ORDERED",
+                                    "READY_FOR_REPAIR",
+                                    "IN_REPAIR"
+                                )
+                            }
+
+                            val lastRepair = historyItems
+                                .flatMap { item ->
+                                    item.events.filter {
+                                        it.status == "COMPLETED"
+                                    }
+                                }
+                                .maxByOrNull { it.changedAt }
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        "Сводка автомобиля",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+
+                                    Text("Всего заявок: $totalRequests")
+                                    Text("Завершённых ремонтов: $completedRequests")
+                                    Text("Заявок в работе: $activeRequests")
+
+                                    Text(
+                                        "Последний ремонт: ${
+                                            lastRepair?.let {
+                                                formatHistoryDate(it.changedAt)
+                                            } ?: "Ещё не было"
+                                        }"
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.height(8.dp))
+
                             LazyColumn(
-                                modifier = Modifier.heightIn(max = 480.dp),
+                                modifier = Modifier.heightIn(max = 400.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 items(
