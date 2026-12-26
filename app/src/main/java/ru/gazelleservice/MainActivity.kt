@@ -5,6 +5,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -15,7 +17,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import ru.gazelleservice.data.RepairRepository
 import ru.gazelleservice.model.*
 
 class MainActivity : ComponentActivity() {
@@ -43,13 +48,8 @@ fun GazelleServiceApp() {
             mutableStateOf(true)
         }
 
-        val auth = remember {
-            FirebaseAuth.getInstance()
-        }
-
-        val db = remember {
-            FirebaseFirestore.getInstance()
-        }
+        val auth = remember { FirebaseAuth.getInstance() }
+        val db = remember { FirebaseFirestore.getInstance() }
 
         LaunchedEffect(Unit) {
             val firebaseUser = auth.currentUser
@@ -105,7 +105,7 @@ fun GazelleServiceApp() {
 
             currentUser == null -> {
                 AuthScreen(
-                    onLoginSuccess = { loggedInUser: AppUser ->
+                    onLoginSuccess = { loggedInUser ->
                         currentUser = loggedInUser
                     }
                 )
@@ -167,10 +167,7 @@ private fun MainContent(
                 },
                 actions = {
                     IconButton(onClick = {}) {
-                        Icon(
-                            Icons.Default.Notifications,
-                            "Уведомления"
-                        )
+                        Icon(Icons.Default.Notifications, "Уведомления")
                     }
                 }
             )
@@ -180,30 +177,22 @@ private fun MainContent(
                 navigationItems.forEach { (label, icon) ->
                     NavigationBarItem(
                         selected = selected == label,
-                        onClick = {
-                            selected = label
-                        },
-                        icon = {
-                            Icon(icon, null)
-                        },
-                        label = {
-                            Text(label)
-                        }
+                        onClick = { selected = label },
+                        icon = { Icon(icon, null) },
+                        label = { Text(label) }
                     )
                 }
             }
         },
         floatingActionButton = {
-            if (selected == "Заявки") {
+            if (
+                selected == "Заявки" &&
+                user.role == UserRole.DRIVER
+            ) {
                 FloatingActionButton(
-                    onClick = {
-                        showNewRequest = true
-                    }
+                    onClick = { showNewRequest = true }
                 ) {
-                    Icon(
-                        Icons.Default.Add,
-                        "Создать заявку"
-                    )
+                    Icon(Icons.Default.Add, "Создать заявку")
                 }
             }
         }
@@ -214,10 +203,8 @@ private fun MainContent(
             )
 
             "Заявки" -> RequestsScreen(
-                modifier = Modifier.padding(padding),
-                onCreate = {
-                    showNewRequest = true
-                }
+                user = user,
+                modifier = Modifier.padding(padding)
             )
 
             "Автомобили" -> VehicleScreen(
@@ -230,9 +217,7 @@ private fun MainContent(
                         modifier = Modifier.padding(padding)
                     )
                 } else {
-                    HomeScreen(
-                        Modifier.padding(padding)
-                    )
+                    HomeScreen(Modifier.padding(padding))
                 }
             }
 
@@ -246,137 +231,72 @@ private fun MainContent(
 
     if (showNewRequest) {
         NewRequestDialog(
-            onDismiss = {
-                showNewRequest = false
-            }
+            user = user,
+            onDismiss = { showNewRequest = false }
         )
-    }
-}
-
-@Composable
-private fun ProfileScreen(
-    user: AppUser,
-    onLogout: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val roleName = when (user.role) {
-        UserRole.MANAGER -> "Руководитель"
-        UserRole.MECHANIC -> "Механик"
-        UserRole.DRIVER -> "Водитель"
-    }
-
-    Column(
-        modifier
-            .fillMaxSize()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text(
-            "Профиль",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-
-        Card(Modifier.fillMaxWidth()) {
-            Column(
-                Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    user.fullName,
-                    fontWeight = FontWeight.Bold
-                )
-                Text("Логин: ${user.username}")
-                Text("Роль: $roleName")
-                Text("Статус: Активен")
-            }
-        }
-
-        OutlinedButton(
-            onClick = onLogout,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Default.Logout, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Выйти из аккаунта")
-        }
-    }
-}
-
-@Composable
-private fun HomeScreen(
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier
-            .fillMaxSize()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text(
-            "Рабочая панель",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-
-        Text("Состояние автопарка")
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            MetricCard("Новые", "0", Modifier.weight(1f))
-            MetricCard("В работе", "0", Modifier.weight(1f))
-            MetricCard("Готовы", "0", Modifier.weight(1f))
-        }
-
-        Card(Modifier.fillMaxWidth()) {
-            Column(
-                Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Default.DirectionsCar, null)
-                Text(
-                    "Добро пожаловать в Gazelle Service",
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    "Управление заявками и автопарком ГАЗель Бизнес."
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MetricCard(
-    title: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    Card(modifier) {
-        Column(Modifier.padding(12.dp)) {
-            Text(
-                value,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                title,
-                style = MaterialTheme.typography.labelMedium
-            )
-        }
     }
 }
 
 @Composable
 private fun RequestsScreen(
-    modifier: Modifier = Modifier,
-    onCreate: () -> Unit
+    user: AppUser,
+    modifier: Modifier = Modifier
 ) {
+    val repository = remember { RepairRepository() }
+    val db = remember { FirebaseFirestore.getInstance() }
+
+    var requests by remember {
+        mutableStateOf<List<RepairRequest>>(emptyList())
+    }
+
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    var selectedRequest by remember {
+        mutableStateOf<RepairRequest?>(null)
+    }
+
+    val query = remember(
+        user.uid,
+        user.role,
+        user.vehicleIds
+    ) {
+        repository.observeForUser(user)
+    }
+
+    DisposableEffect(query) {
+        if (query == null) {
+            requests = emptyList()
+            loading = false
+        } else {
+            loading = true
+
+            val registration = query.addSnapshotListener { snapshot, exception ->
+                if (exception != null) {
+                    error = exception.message
+                        ?: "Не удалось загрузить заявки"
+                    loading = false
+                } else if (snapshot != null) {
+                    requests = snapshot.documents.mapNotNull { document ->
+                        document.toObject(RepairRequest::class.java)
+                            ?.copy(id = document.id)
+                    }
+                    error = ""
+                    loading = false
+                }
+            }
+
+            onDispose {
+                registration.remove()
+            }
+        }
+
+        onDispose { }
+    }
+
     Column(
         modifier
             .fillMaxSize()
-            .padding(20.dp),
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
@@ -385,143 +305,339 @@ private fun RequestsScreen(
             fontWeight = FontWeight.Bold
         )
 
-        Text("Здесь будут отображаться заявки автопарка.")
+        if (user.role == UserRole.DRIVER) {
+            Text("Заявки закреплённых за вами автомобилей")
+        } else {
+            Text("Заявки автопарка")
+        }
 
-        OutlinedButton(
-            onClick = onCreate,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Default.Add, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Создать заявку")
+        if (error.isNotBlank()) {
+            Text(
+                error,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+
+        if (loading) {
+            CircularProgressIndicator()
+        } else if (requests.isEmpty()) {
+            Text(
+                if (
+                    user.role == UserRole.DRIVER &&
+                    user.vehicleIds.isEmpty()
+                ) {
+                    "За вами пока не закреплён автомобиль."
+                } else {
+                    "Заявок пока нет."
+                }
+            )
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(requests, key = { it.id }) { request ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            selectedRequest = request
+                        }
+                    ) {
+                        Column(
+                            Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                request.vehiclePlate,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Text(request.category.title)
+
+                            Text(
+                                request.faultTitle,
+                                fontWeight = FontWeight.SemiBold
+                            )
+
+                            Text(
+                                "Статус: ${statusTitle(request.status)}"
+                            )
+
+                            Text(
+                                "Создал: ${request.driverName}"
+                            )
+
+                            if (request.mechanicComment.isNotBlank()) {
+                                Text(
+                                    "Комментарий: ${request.mechanicComment}"
+                                )
+                            }
+
+                            Text(
+                                "Нажмите, чтобы открыть заявку",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
+
+    selectedRequest?.let { request ->
+        RequestDetailsDialog(
+            request = request,
+            canEdit = user.role == UserRole.MANAGER ||
+                user.role == UserRole.MECHANIC,
+            onDismiss = {
+                selectedRequest = null
+            },
+            onSave = { newStatus, comment ->
+                val uid = FirebaseAuth.getInstance()
+                    .currentUser?.uid
+                    ?: throw Exception("Необходимо войти в приложение")
+
+                val ref = db.collection("repairRequests")
+                    .document(request.id)
+
+                val historyRef = ref.collection("history").document()
+                val now = System.currentTimeMillis()
+
+                val batch = db.batch()
+
+                batch.update(
+                    ref,
+                    mapOf(
+                        "status" to newStatus.name,
+                        "mechanicComment" to comment,
+                        "updatedAt" to now
+                    )
+                )
+
+                batch.set(
+                    historyRef,
+                    mapOf(
+                        "status" to newStatus.name,
+                        "comment" to comment,
+                        "changedBy" to uid,
+                        "changedAt" to now
+                    )
+                )
+
+                batch.commit().await()
+            }
+        )
+    }
+}
+
+@Composable
+private fun RequestDetailsDialog(
+    request: RepairRequest,
+    canEdit: Boolean,
+    onDismiss: () -> Unit,
+    onSave: suspend (RepairStatus, String) -> Unit
+) {
+    var status by remember(request.id) {
+        mutableStateOf(request.status)
+    }
+
+    var comment by remember(request.id) {
+        mutableStateOf(request.mechanicComment)
+    }
+
+    var expanded by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+
+    val scope = rememberCoroutineScope()
+
+    AlertDialog(
+        onDismissRequest = {
+            if (!saving) onDismiss()
+        },
+        title = {
+            Text("Заявка ${request.vehiclePlate}")
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text("Категория: ${request.category.title}")
+                Text("Неисправность: ${request.faultTitle}")
+                Text("Описание: ${request.description}")
+                Text("Создал: ${request.driverName}")
+
+                Text(
+                    "Текущий статус: ${statusTitle(status)}",
+                    fontWeight = FontWeight.Bold
+                )
+
+                if (canEdit) {
+                    Text("Изменить статус")
+
+                    Box {
+                        OutlinedButton(
+                            onClick = { expanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(statusTitle(status))
+                        }
+
+                        DropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false }
+                        ) {
+                            RepairStatus.values().forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(statusTitle(option)) },
+                                    onClick = {
+                                        status = option
+                                        expanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = comment,
+                        onValueChange = { comment = it },
+                        label = { Text("Комментарий механика") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2
+                    )
+                } else if (comment.isNotBlank()) {
+                    Text("Комментарий механика: $comment")
+                }
+
+                if (error.isNotBlank()) {
+                    Text(
+                        error,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                if (saving) {
+                    CircularProgressIndicator()
+                }
+            }
+        },
+        confirmButton = {
+            if (canEdit) {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            saving = true
+                            error = ""
+
+                            try {
+                                onSave(status, comment.trim())
+                                onDismiss()
+                            } catch (e: Exception) {
+                                error = e.message
+                                    ?: "Не удалось сохранить изменения"
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    },
+                    enabled = !saving
+                ) {
+                    Text("Сохранить")
+                }
+            } else {
+                TextButton(onClick = onDismiss) {
+                    Text("Закрыть")
+                }
+            }
+        },
+        dismissButton = {
+            if (canEdit) {
+                TextButton(
+                    onClick = onDismiss,
+                    enabled = !saving
+                ) {
+                    Text("Отмена")
+                }
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NewRequestDialog(
+    user: AppUser,
     onDismiss: () -> Unit
 ) {
-    var plate by remember { mutableStateOf("") }
+    val db = remember { FirebaseFirestore.getInstance() }
+    val repository = remember { RepairRepository() }
+    val scope = rememberCoroutineScope()
+
+    var vehicles by remember {
+        mutableStateOf<List<Vehicle>>(emptyList())
+    }
+
+    var selectedVehicle by remember {
+        mutableStateOf<Vehicle?>(null)
+    }
+
+    var loading by remember { mutableStateOf(true) }
     var category by remember {
         mutableStateOf(FaultCategory.ENGINE)
     }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
+    var categoryExpanded by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+
+    LaunchedEffect(user.uid, user.vehicleIds) {
+        loading = true
+
+        try {
+            val loaded = user.vehicleIds.distinct().mapNotNull { id ->
+                val document = db.collection("vehicles")
+                    .document(id)
+                    .get()
+                    .await()
+
+                if (!document.exists()) {
+                    null
+                } else if (
+                    document.getString("assignedDriverId") != user.uid
+                ) {
+                    null
+                } else {
+                    Vehicle(
+                        id = document.id,
+                        plateNumber = document.getString("plateNumber") ?: "",
+                        model = document.getString("model") ?: "ГАЗель Бизнес",
+                        vin = document.getString("vin") ?: "",
+                        year = document.getLong("year")?.toInt(),
+                        assignedDriverId = document.getString("assignedDriverId"),
+                        active = document.getBoolean("active") ?: true,
+                        status = runCatching {
+                            VehicleStatus.valueOf(
+                                document.getString("status") ?: "WORKING"
+                            )
+                        }.getOrDefault(VehicleStatus.WORKING)
+                    )
+                }
+            }
+
+            vehicles = loaded
+            selectedVehicle = loaded.firstOrNull()
+        } catch (e: Exception) {
+            error = e.message ?: "Не удалось загрузить автомобили"
+        } finally {
+            loading = false
+        }
+    }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text("Новая заявка")
+        onDismissRequest = {
+            if (!saving) onDismiss()
         },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = plate,
-                    onValueChange = { plate = it },
-                    label = {
-                        Text("Госномер автомобиля")
-                    },
-                    singleLine = true
-                )
-
-                ExposedDropdownMenuBox(
-                    expanded = expanded,
-                    onExpandedChange = {
-                        expanded = it
-                    }
-                ) {
-                    OutlinedTextField(
-                        value = category.title,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = {
-                            Text("Характер неисправности")
-                        },
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(
-                                expanded
-                            )
-                        },
-                        modifier = Modifier.menuAnchor()
-                    )
-
-                    ExposedDropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = {
-                            expanded = false
-                        }
-                    ) {
-                        FaultCategory.entries.forEach { item ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(item.title)
-                                },
-                                onClick = {
-                                    category = item
-                                    expanded = false
-                                }
-                            )
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = {
-                        Text("Что неисправно?")
-                    }
-                )
-
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = {
-                        Text("Подробное описание")
-                    },
-                    minLines = 3
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                enabled = plate.isNotBlank() && title.isNotBlank()
-            ) {
-                Text("Понятно")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Отмена")
-            }
-        }
-    )
-}
-
-@Composable
-private fun PlaceholderScreen(
-    title: String,
-    description: String,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier
-            .fillMaxSize()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-
-        Text(description)
-    }
-}
+        title = 
