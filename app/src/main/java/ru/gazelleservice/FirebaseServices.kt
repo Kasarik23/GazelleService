@@ -1,88 +1,52 @@
+
 package ru.gazelleservice.data
 
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import kotlinx.coroutines.tasks.await
-import ru.gazelleservice.model.AppUser
-import ru.gazelleservice.model.UserRole
+import ru.gazelleservice.model.RepairRequest
+import ru.gazelleservice.model.RepairStatus
 
-class AuthRepository {
-
-    private val auth = FirebaseAuth.getInstance()
-    private val db = FirebaseFirestore.getInstance()
-
-    companion object {
-        private const val MANAGER_USERNAME = "director"
-        private const val MANAGER_EMAIL = "sashakravchenko709@gmail.com"
-        private const val EMPLOYEE_DOMAIN =
-            "@gazelle-service.firebaseapp.com"
+object FirebaseServices {
+    val auth: FirebaseAuth by lazy {
+        FirebaseAuth.getInstance()
     }
 
-    suspend fun login(username: String, password: String): AppUser {
-        val normalizedUsername = username.trim().lowercase()
+    val db: FirebaseFirestore by lazy {
+        FirebaseFirestore.getInstance()
+    }
+}
 
-        require(normalizedUsername.isNotBlank()) {
-            "Введите логин"
-        }
+class RepairRepository {
+    private val requests =
+        FirebaseServices.db.collection("repairRequests")
 
-        require(password.isNotBlank()) {
-            "Введите пароль"
-        }
+    suspend fun create(request: RepairRequest): String {
+        val ref = requests.document()
+        val now = System.currentTimeMillis()
 
-        val email = if (normalizedUsername == MANAGER_USERNAME) {
-            MANAGER_EMAIL
-        } else {
-            "$normalizedUsername$EMPLOYEE_DOMAIN"
-        }
+        val prepared = request.copy(
+            id = ref.id,
+            status = RepairStatus.NEW,
+            createdAt = now,
+            updatedAt = now
+        )
 
-        val result = auth.signInWithEmailAndPassword(
-            email,
-            password
+        ref.set(prepared).await()
+
+        ref.collection("history").add(
+            mapOf(
+                "status" to RepairStatus.NEW.name,
+                "comment" to "Заявка создана водителем",
+                "changedBy" to prepared.driverId,
+                "changedAt" to now
+            )
         ).await()
 
-        val uid = result.user?.uid
-            ?: throw Exception("Не удалось определить пользователя")
-
-        val document = db.collection("users")
-            .document(uid)
-            .get()
-            .await()
-
-        if (!document.exists()) {
-            auth.signOut()
-            throw Exception("Профиль пользователя не найден")
-        }
-
-        val active = document.getBoolean("active") ?: false
-
-        if (!active) {
-            auth.signOut()
-            throw Exception("Учётная запись заблокирована")
-        }
-
-        val role = when (document.getString("role")) {
-            "manager" -> UserRole.MANAGER
-            "mechanic" -> UserRole.MECHANIC
-            "driver" -> UserRole.DRIVER
-            else -> {
-                auth.signOut()
-                throw Exception("Неизвестная роль пользователя")
-            }
-        }
-
-        return AppUser(
-            uid = uid,
-            fullName = document.getString("fullName") ?: "",
-            username = document.getString("username")
-                ?: normalizedUsername,
-            role = role,
-            active = active,
-            vehicleIds = document.get("vehicleIds") as? List<String>
-                ?: emptyList()
-        )
+        return ref.id
     }
 
-    fun logout() {
-        auth.signOut()
-    }
+    fun observeAll() =
+        requests.orderBy("createdAt", Query.Direction.DESCENDING)
 }
