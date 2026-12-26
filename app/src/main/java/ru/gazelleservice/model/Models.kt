@@ -1,16 +1,37 @@
+
 package ru.gazelleservice.model
 
-/** Роли назначаются руководителем через защищённую серверную функцию. */
-enum class UserRole { MANAGER, MECHANIC, DRIVER }
+/** Роли пользователей приложения. */
+enum class UserRole {
+    MANAGER, MECHANIC, DRIVER
+}
 
 enum class RepairStatus {
-    NEW, ACCEPTED, PARTS_ORDERED, READY_FOR_REPAIR, IN_REPAIR, COMPLETED, REJECTED
+    NEW,
+    ACCEPTED,
+    PARTS_ORDERED,
+    READY_FOR_REPAIR,
+    IN_REPAIR,
+    COMPLETED,
+    REJECTED
+}
+
+enum class VehicleStatus(val title: String) {
+    WORKING("Работает"),
+    REPAIR("На ремонте"),
+    INACTIVE("Не используется")
 }
 
 enum class FaultCategory(val title: String) {
-    ENGINE("Двигатель"), ELECTRICAL("Электрика и проводка"), BRAKES("Тормозная система"),
-    SUSPENSION("Подвеска и ходовая"), TRANSMISSION("КПП и сцепление"),
-    COOLING("Система охлаждения"), EXHAUST("Выхлопная система"), BODY("Кузов и оборудование"), OTHER("Другое")
+    ENGINE("Двигатель"),
+    ELECTRICAL("Электрика и проводка"),
+    BRAKES("Тормозная система"),
+    SUSPENSION("Подвеска и ходовая"),
+    TRANSMISSION("КПП и сцепление"),
+    COOLING("Система охлаждения"),
+    EXHAUST("Выхлопная система"),
+    BODY("Кузов и оборудование"),
+    OTHER("Другое")
 }
 
 data class AppUser(
@@ -29,7 +50,8 @@ data class Vehicle(
     val vin: String = "",
     val year: Int? = null,
     val assignedDriverId: String? = null,
-    val active: Boolean = true
+    val active: Boolean = true,
+    val status: VehicleStatus = VehicleStatus.WORKING
 )
 
 data class RepairRequest(
